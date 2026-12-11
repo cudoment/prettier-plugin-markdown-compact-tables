@@ -241,26 +241,13 @@ npx prettier --check "**/*.{md,mdx}"
 
 ### 기존 저장소에 처음 적용하기
 
-처음 실행하면 여러 문서의 표가 한꺼번에 바뀔 수 있습니다. 이 변경은 별도 커밋으로 만들고, 그 커밋을 `.git-blame-ignore-revs`에 적어 `git blame`이 건너뛰게 합니다. GitHub는 이 파일을 자동으로 읽고, 로컬에서는 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 한 번 실행합니다.
+처음 실행하면 여러 문서의 표가 한꺼번에 바뀔 수 있습니다. 이 변경은 별도 커밋으로 만들고, `git blame`이 그 커밋을 건너뛰게 합니다.
 
-```sh
-# 변경 사항이 없는 상태에서 시작합니다
-git status --short
+1. 변경 사항이 없는 작업 트리에서 `npx prettier --write "**/*.{md,mdx}"`를 실행합니다. 오류 없이 끝나고 `git diff --stat`에 문서만 보일 때에만 다음 단계로 넘어갑니다.
+2. 이 변경만 담아 커밋 하나로 만듭니다. PR을 squash로 병합하는 저장소에서는 플러그인 설정을 먼저 병합하고, 이 커밋은 별도 PR로 올립니다.
+3. 그 커밋이 기본 브랜치에 들어간 뒤, 전체 SHA를 `.git-blame-ignore-revs`에 한 줄로 추가하고 이 파일을 커밋합니다. squash나 rebase로 병합하면 기본 브랜치에서 커밋의 SHA가 바뀝니다. 작업 브랜치의 SHA가 아니라 기본 브랜치의 SHA를 적습니다.
 
-npx prettier --write "**/*.{md,mdx}"
-
-# 문서만 바뀌었는지 확인하고 스테이징합니다
-git diff --stat
-git add -u
-
-# 커밋이 실제로 만들어졌을 때만 그 SHA를 기록합니다
-git commit -m "Format Markdown tables without alignment padding" &&
-  git rev-parse HEAD >> .git-blame-ignore-revs &&
-  git add .git-blame-ignore-revs &&
-  git commit -m "Ignore the table formatting commit in git blame"
-```
-
-제외 목록에는 기본 브랜치에 들어간 커밋의 SHA를 적어야 합니다. PR을 squash나 rebase로 병합하는 저장소에서는 SHA가 바뀝니다. 이때는 포맷 변경만 먼저 병합하고, 기본 브랜치에서 확인한 SHA를 다음 PR에서 추가합니다.
+GitHub는 `.git-blame-ignore-revs`를 자동으로 읽습니다. 로컬에서는 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 한 번 실행합니다.
 
 ### 저장할 때 포맷하기
 
