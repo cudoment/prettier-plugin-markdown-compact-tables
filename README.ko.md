@@ -24,7 +24,7 @@ Markdown과 MDX의 표를 정렬 패딩 없이 압축된 형태로 출력하는 
 
 ## 왜 필요한가
 
-Prettier의 기본 마크다운 프린터는 표가 `printWidth` 안에 들어갈 때 컬럼 너비를 맞춰 셀을 공백으로 채웁니다. 표가 폭 제한을 넘어설 때에만 압축된 형태로 출력합니다. 그래서 문장이 줄바꿈되지 않도록 `printWidth`를 크게 설정하는 문서 프로젝트에서는 모든 표가 정렬 패딩을 받게 됩니다.
+Prettier의 기본 마크다운 프린터는 컬럼 너비를 맞춰 셀을 공백으로 채웁니다. `proseWrap`이 `"never"`이고 정렬한 표가 폭 제한을 넘어설 때에만 압축된 형태로 출력합니다. 그래서 문장이 줄바꿈되지 않도록 `printWidth`를 크게 설정하는 문서 프로젝트에서는 사실상 모든 표가 정렬 패딩을 받게 됩니다.
 
 셀 안에 `<br />`로 여러 줄을 담고 목록과 코드를 함께 표기하는 표에서는, 그 셀 하나가 표 전체의 폭을 결정합니다. 아래 표는 `send_mode`의 설명만 길고, `title`과 `is_public`의 설명은 다섯 자에 불과합니다.
 
@@ -108,7 +108,7 @@ Prettier의 기본 마크다운 프린터는 표가 `printWidth` 안에 들어�
 
 기본 프린터의 글자 수가 줄마다 다른 이유는, 정렬의 기준이 글자 수가 아니라 화면에 표시되는 폭이기 때문입니다. 한글은 한 글자가 두 칸을 차지하므로, 위 다섯 줄의 표시 폭은 193칸으로 모두 같고 글자 수만 서로 다릅니다.
 
-내용은 한 글자도 늘지 않았으나 짧은 줄은 다섯 배에서 아홉 배까지 길어지며, 늘어난 자리는 모두 공백입니다.
+내용은 한 글자도 늘지 않았으나 짧은 줄은 다섯 배에서 아홉 배까지 길어지며, 늘어난 자리는 모두 패딩입니다. 헤더와 데이터 행에는 공백이, 구분선에는 하이픈이 늘어납니다.
 
 리뷰에도 영향을 미칩니다. `send_mode` 설명에 한 문장을 추가하면 컬럼 너비가 다시 계산되므로, 기본 프린터에서는 표의 다섯 줄이 모두 diff에 표시됩니다. 이 플러그인을 적용하면 실제로 수정한 한 줄만 표시됩니다.
 
@@ -241,13 +241,26 @@ npx prettier --check "**/*.{md,mdx}"
 
 ### 기존 저장소에 처음 적용하기
 
-처음 실행하면 모든 표가 한꺼번에 다시 포맷됩니다. 이 결과는 다른 변경 없이 별도 커밋으로 만들고, 그 커밋을 `.git-blame-ignore-revs`에 적어 `git blame`이 건너뛰게 합니다. GitHub는 이 파일을 자동으로 읽고, 로컬에서는 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 한 번 실행합니다.
+처음 실행하면 여러 문서의 표가 한꺼번에 바뀔 수 있습니다. 이 변경은 별도 커밋으로 만들고, 그 커밋을 `.git-blame-ignore-revs`에 적어 `git blame`이 건너뛰게 합니다. GitHub는 이 파일을 자동으로 읽고, 로컬에서는 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 한 번 실행합니다.
 
 ```sh
+# 변경 사항이 없는 상태에서 시작합니다
+git status --short
+
 npx prettier --write "**/*.{md,mdx}"
-git commit -am "Format Markdown tables without alignment padding"
-git rev-parse HEAD >> .git-blame-ignore-revs
+
+# 문서만 바뀌었는지 확인하고 스테이징합니다
+git diff --stat
+git add -u
+
+# 커밋이 실제로 만들어졌을 때만 그 SHA를 기록합니다
+git commit -m "Format Markdown tables without alignment padding" &&
+  git rev-parse HEAD >> .git-blame-ignore-revs &&
+  git add .git-blame-ignore-revs &&
+  git commit -m "Ignore the table formatting commit in git blame"
 ```
+
+제외 목록에는 기본 브랜치에 들어간 커밋의 SHA를 적어야 합니다. PR을 squash나 rebase로 병합하는 저장소에서는 SHA가 바뀝니다. 이때는 포맷 변경만 먼저 병합하고, 기본 브랜치에서 확인한 SHA를 다음 PR에서 추가합니다.
 
 ### 저장할 때 포맷하기
 
@@ -285,9 +298,9 @@ git rev-parse HEAD >> .git-blame-ignore-revs
 - 구분선이 없어서 표로 해석되지 않는 파이프 줄
 - 헤더와 컬럼 수가 맞지 않는 표
 - MDX 주석 `{/* ... */}` 안에 있는 표
-- 코드 블록을 담고 있는 MDX/JSX 요소
+- 백틱이나 물결표 울타리로 감싼 코드 블록을 담고 있는 MDX/JSX 요소
 
-마지막 두 경우는 Prettier의 MDX 프린터가 직접 망가뜨립니다. MDX 주석 안의 표는 `{/\*`와 `\*/}`로 이스케이프되어 문서가 더 이상 컴파일되지 않습니다. JSX 요소 안의 코드 블록은 여러 줄이 한 줄로 합쳐집니다. 이 플러그인은 두 경우를 원문대로 두며, 테스트에서 결과를 `@mdx-js/mdx`로 컴파일해 확인합니다.
+마지막 두 경우는 Prettier의 MDX 프린터가 직접 망가뜨릴 수 있습니다. MDX 주석 안의 표가 `{/\*`와 `\*/}`로 이스케이프되면 문서가 더 이상 컴파일되지 않습니다. JSX 요소 안에서 백틱이나 물결표 울타리로 감싸고 들여 쓴 코드 블록은 여러 줄이 한 줄로 합쳐질 수 있습니다. 이 플러그인은 두 경우를 원문대로 두며, 테스트에서 결과를 `@mdx-js/mdx`로 컴파일해 확인합니다.
 
 ### 프린터가 유일하게 손대는 복구
 
@@ -312,7 +325,7 @@ Prettier는 한 언어에 파서를 하나만 쓰는데 두 플러그인이 모�
 
 | 방법 | 표 원문 | 참고 |
 | --- | --- | --- |
-| Prettier 기본 프린터 | 가장 긴 셀에 맞춰 컬럼을 패딩 | 표가 `printWidth`를 넘을 때에만 압축합니다. |
+| Prettier 기본 프린터 | 가장 긴 셀에 맞춰 컬럼을 패딩 | `proseWrap`이 `"never"`이고 표가 `printWidth`를 넘을 때에만 압축합니다. |
 | Prettier를 패치해 항상 압축 | 압축 | Prettier를 올릴 때마다 패치를 다시 맞춰야 합니다. |
 | [`prettier-plugin-compact-markdown-table`](https://github.com/myl7/prettier-plugin-compact-markdown-table) | `\|Name\|Type\|`, 공백 없음, 구분선 `-` | `tableLayout` 옵션으로 압축과 패딩 중 하나를 고릅니다. |
 | 이 플러그인 | `\| Name \| Type \|`, 공백 한 칸, 구분선 `---` | 옵션이 없으며, 등록하면 압축합니다. |
@@ -322,7 +335,7 @@ Prettier는 한 언어에 파서를 하나만 쓰는데 두 플러그인이 모�
 차이는 그 밖의 내용이 출력에 어떻게 남는지에 있습니다. Prettier 3.10.2와 `prettier-plugin-compact-markdown-table` 0.1.0으로 확인했습니다.
 
 - **셀 문구.** 이 플러그인은 셀을 원문에서 출력하므로 `*em*`이 그대로 남습니다. 다른 플러그인은 Prettier가 포맷한 셀을 쓰므로 `_em_`으로 바뀝니다.
-- **MDX 구조.** MDX 주석 안의 표와 JSX 요소 안의 코드 블록은 다른 플러그인에서 Prettier의 MDX 프린터를 그대로 거치며, [원문을 유지하는 경우](#원문을-유지하는-경우)에 적은 손상이 생깁니다. 이 플러그인은 원문대로 둡니다.
+- **MDX 구조.** MDX 주석 안의 표와 JSX 요소 안에서 울타리로 감싼 코드 블록은 다른 플러그인에서 Prettier의 MDX 프린터를 그대로 거치므로, [원문을 유지하는 경우](#원문을-유지하는-경우)에 적은 손상이 생길 수 있습니다. 이 플러그인은 원문대로 둡니다.
 
 ## 호환성
 

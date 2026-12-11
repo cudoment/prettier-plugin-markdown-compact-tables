@@ -24,7 +24,7 @@ Pipes are surrounded by exactly one space, and cells are never padded to match c
 
 ## Why
 
-Prettier's built-in Markdown printer pads every cell to its column width whenever the table fits within `printWidth`. Only a table that overflows the limit is printed in a compact form. In a documentation project that raises `printWidth` so prose is never wrapped, that means **every table gets alignment padding.**
+Prettier's built-in Markdown printer pads every cell to its column width. It prints a table in a compact form only when `proseWrap` is `"never"` and the aligned table would overflow `printWidth`. A documentation project that raises `printWidth` so prose is never wrapped therefore gets **alignment padding on practically every table.**
 
 When a table packs several lines into one cell with `<br />`, mixing lists and code, that single cell decides the width of the whole table. In the table below only the `send_mode` description is long: `title` and `is_public` are barely a few words.
 
@@ -106,7 +106,7 @@ send<br />**Note**: defaults to `0` when omitted | X |
 | `send_mode` row | 215 chars | 208 chars |
 | `is_public` row | 215 chars | 60 chars |
 
-Not a single character of content was added, yet the short lines grew three to nine times longer, and every added position is a space.
+Not a single character of content was added, yet the short lines grew three to nine times longer, and every added position is padding: spaces in the header and data rows, extra hyphens in the delimiter row.
 
 It also affects review. Adding one sentence to the `send_mode` description recomputes the column widths, so with the default printer **all five lines of the table show up in the diff.** With this plugin, only the line you actually edited does.
 
@@ -239,13 +239,26 @@ npx prettier --check "**/*.{md,mdx}"
 
 ### Adopting it in an existing repository
 
-The first run reformats every table at once. Put that run in a commit of its own, with no other change, and list the commit in `.git-blame-ignore-revs` so that `git blame` skips it. GitHub reads that file on its own; locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+The first run can change tables across many documents at once. Put those changes in a commit of their own, then list that commit in `.git-blame-ignore-revs` so that `git blame` skips it. GitHub reads that file on its own; locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ```sh
+# start from a clean working tree
+git status --short
+
 npx prettier --write "**/*.{md,mdx}"
-git commit -am "Format Markdown tables without alignment padding"
-git rev-parse HEAD >> .git-blame-ignore-revs
+
+# check that only documents changed, then stage them
+git diff --stat
+git add -u
+
+# the SHA is recorded only when the commit was actually made
+git commit -m "Format Markdown tables without alignment padding" &&
+  git rev-parse HEAD >> .git-blame-ignore-revs &&
+  git add .git-blame-ignore-revs &&
+  git commit -m "Ignore the table formatting commit in git blame"
 ```
+
+The ignore list has to name the commit as it lands on the default branch. If your pull requests are squashed or rebased, that commit gets a new SHA: merge the formatting change on its own first, then add the SHA from the default branch in a follow-up.
 
 ### Formatting on save
 
@@ -285,7 +298,7 @@ Preserving the source beats correcting it automatically and breaking the table s
 - tables inside an MDX comment, `{/* ... */}`
 - MDX/JSX elements that contain a fenced code block
 
-Prettier's own MDX printer damages the last two. It escapes a table inside an MDX comment into `{/\*` and `\*/}`, and the document no longer compiles. It also joins the lines of a fenced code block inside a JSX element into one line. This plugin keeps both as written; the test suite compiles the result with `@mdx-js/mdx`.
+Prettier's own MDX printer can damage the last two. It can escape a table inside an MDX comment into `{/\*` and `\*/}`, and the document then no longer compiles. It can also join the lines of an indented fenced code block inside a JSX element into one line. This plugin keeps both as written; the test suite compiles the result with `@mdx-js/mdx`.
 
 ### The one repair the printer makes
 
@@ -310,7 +323,7 @@ Prettier resolves one parser per language and both plugins contribute one, so **
 
 | Approach | Table source | Notes |
 | --- | --- | --- |
-| Prettier's built-in printer | Columns padded to the widest cell | Compact only when the table overflows `printWidth` |
+| Prettier's built-in printer | Columns padded to the widest cell | Compact only when `proseWrap` is `"never"` and the table overflows `printWidth` |
 | Patching Prettier to always print compact tables | Compact | The patch has to be carried across every Prettier upgrade |
 | [`prettier-plugin-compact-markdown-table`](https://github.com/myl7/prettier-plugin-compact-markdown-table) | `\|Name\|Type\|`, no spaces, `-` delimiters | Chooses compact or padded output with its `tableLayout` option |
 | This plugin | `\| Name \| Type \|`, one space, `---` delimiters | No option: registering the plugin turns compaction on |
@@ -320,7 +333,7 @@ Both plugins drop the padding, so with either one a one-cell edit is a one-line 
 They differ in what else reaches the output. Checked against Prettier 3.10.2 and `prettier-plugin-compact-markdown-table` 0.1.0:
 
 - **Cell text.** This plugin prints each cell from its source, so `*em*` stays `*em*`. The other plugin prints Prettier's formatted cell, which rewrites it to `_em_`.
-- **MDX structures.** A table inside an MDX comment and a fenced code block inside a JSX element go through Prettier's MDX printer there, with the damage described under [What is left untouched](#what-is-left-untouched). This plugin keeps them as written.
+- **MDX structures.** A table inside an MDX comment and a fenced code block inside a JSX element go through Prettier's MDX printer there, with the damage it can cause, described under [What is left untouched](#what-is-left-untouched). This plugin keeps them as written.
 
 ## Compatibility
 
