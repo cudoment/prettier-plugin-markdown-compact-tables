@@ -239,26 +239,13 @@ npx prettier --check "**/*.{md,mdx}"
 
 ### Adopting it in an existing repository
 
-The first run can change tables across many documents at once. Put those changes in a commit of their own, then list that commit in `.git-blame-ignore-revs` so that `git blame` skips it. GitHub reads that file on its own; locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+The first run can change tables across many documents at once. Keep that change in a commit of its own, then tell `git blame` to skip it:
 
-```sh
-# start from a clean working tree
-git status --short
+1. Start from a clean working tree, run `npx prettier --write "**/*.{md,mdx}"`, and go on only if it finishes without errors and `git diff --stat` shows documents alone.
+2. Commit those changes, and nothing else, as one commit. If your pull requests are squashed, merge the plugin setup first and put this commit in a pull request of its own.
+3. Once that commit is on the default branch, add its full SHA on a line of its own to `.git-blame-ignore-revs` and commit the file. A squash or rebase merge gives the commit a new SHA on the default branch: use that one, not the SHA from your working branch.
 
-npx prettier --write "**/*.{md,mdx}"
-
-# check that only documents changed, then stage them
-git diff --stat
-git add -u
-
-# the SHA is recorded only when the commit was actually made
-git commit -m "Format Markdown tables without alignment padding" &&
-  git rev-parse HEAD >> .git-blame-ignore-revs &&
-  git add .git-blame-ignore-revs &&
-  git commit -m "Ignore the table formatting commit in git blame"
-```
-
-The ignore list has to name the commit as it lands on the default branch. If your pull requests are squashed or rebased, that commit gets a new SHA: merge the formatting change on its own first, then add the SHA from the default branch in a follow-up.
+GitHub reads `.git-blame-ignore-revs` on its own. Locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ### Formatting on save
 
