@@ -1,6 +1,6 @@
 {
   "name": "prettier-plugin-markdown-compact-tables",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Prettier plugin that prints Markdown and MDX tables in a compact form, without alignment padding.",
   "keywords": [
     "prettier",
