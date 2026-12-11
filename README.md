@@ -17,6 +17,7 @@ Pipes are surrounded by exactly one space, and cells are never padded to match c
 - [Running it](#running-it)
 - [Table compaction](#table-compaction)
 - [prettier-plugin-markdown-replacements](#prettier-plugin-markdown-replacements)
+- [Alternatives](#alternatives)
 - [Compatibility](#compatibility)
 - [Development](#development)
 - [License](#license)
@@ -108,6 +109,28 @@ send<br />**Note**: defaults to `0` when omitted | X |
 Not a single character of content was added, yet the short lines grew three to nine times longer, and every added position is a space.
 
 It also affects review. Adding one sentence to the `send_mode` description recomputes the column widths, so with the default printer **all five lines of the table show up in the diff.** With this plugin, only the line you actually edited does.
+
+**The diff from the default printer**, after ``**Note**: defaults to `0` when omitted`` is added to `send_mode`:
+
+```diff
+-| Name      | Type      | Description                                                                                                                          | Required |
+-| --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+-| title     | `String`  | Notification title                                                                                                                   | O        |
+-| send_mode | `Integer` | Delivery mode<br />- `0`: send immediately<br />- `1`: schedule for later<br />--set the time with `send_at`<br />- `2`: do not send | X        |
+-| is_public | `Boolean` | Whether the notice is public                                                                                                         | X        |
++| Name      | Type      | Description                                                                                                                                                                      | Required |
++| --------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
++| title     | `String`  | Notification title                                                                                                                                                               | O        |
++| send_mode | `Integer` | Delivery mode<br />- `0`: send immediately<br />- `1`: schedule for later<br />--set the time with `send_at`<br />- `2`: do not send<br />**Note**: defaults to `0` when omitted | X        |
++| is_public | `Boolean` | Whether the notice is public                                                                                                                                                     | X        |
+```
+
+**The diff from this plugin**, for the same edit:
+
+```diff
+-| send_mode | `Integer` | Delivery mode<br />- `0`: send immediately<br />- `1`: schedule for later<br />--set the time with `send_at`<br />- `2`: do not send | X |
++| send_mode | `Integer` | Delivery mode<br />- `0`: send immediately<br />- `1`: schedule for later<br />--set the time with `send_at`<br />- `2`: do not send<br />**Note**: defaults to `0` when omitted | X |
+```
 
 ## Requirements
 
@@ -214,6 +237,18 @@ npx prettier --write "**/*.{md,mdx}"
 npx prettier --check "**/*.{md,mdx}"
 ```
 
+### Adopting it in an existing repository
+
+The first run reformats every table at once. Put that run in a commit of its own, with no other change, and list the commit in `.git-blame-ignore-revs` so that `git blame` skips it. GitHub reads that file on its own; locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+
+```sh
+npx prettier --write "**/*.{md,mdx}"
+git commit -am "Format Markdown tables without alignment padding"
+git rev-parse HEAD >> .git-blame-ignore-revs
+```
+
+### Formatting on save
+
 To format on save, follow the [Prettier editor integration guide](https://prettier.io/docs/editors). In VS Code, install the [Prettier extension](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) and add:
 
 ```json
@@ -250,6 +285,8 @@ Preserving the source beats correcting it automatically and breaking the table s
 - tables inside an MDX comment, `{/* ... */}`
 - MDX/JSX elements that contain a fenced code block
 
+Prettier's own MDX printer damages the last two. It escapes a table inside an MDX comment into `{/\*` and `\*/}`, and the document no longer compiles. It also joins the lines of a fenced code block inside a JSX element into one line. This plugin keeps both as written; the test suite compiles the result with `@mdx-js/mdx`.
+
 ### The one repair the printer makes
 
 A Markdown table written inside an MDX comment can come out of a formatter as `*/} |` on its closing row. The stray pipe is not valid MDX, and the next parse fails on it, so the printer drops it back to `*/}`.
@@ -269,11 +306,27 @@ Prettier resolves one parser per language and both plugins contribute one, so **
 }
 ```
 
+## Alternatives
+
+| Approach | Table source | Notes |
+| --- | --- | --- |
+| Prettier's built-in printer | Columns padded to the widest cell | Compact only when the table overflows `printWidth` |
+| Patching Prettier to always print compact tables | Compact | The patch has to be carried across every Prettier upgrade |
+| [`prettier-plugin-compact-markdown-table`](https://github.com/myl7/prettier-plugin-compact-markdown-table) | `\|Name\|Type\|`, no spaces, `-` delimiters | Chooses compact or padded output with its `tableLayout` option |
+| This plugin | `\| Name \| Type \|`, one space, `---` delimiters | No option: registering the plugin turns compaction on |
+
+Both plugins drop the padding, so with either one a one-cell edit is a one-line diff. Both outputs are valid GFM. If the goal is the fewest characters, for example tables fed to a language model, `prettier-plugin-compact-markdown-table` saves more.
+
+They differ in what else reaches the output. Checked against Prettier 3.10.2 and `prettier-plugin-compact-markdown-table` 0.1.0:
+
+- **Cell text.** This plugin prints each cell from its source, so `*em*` stays `*em*`. The other plugin prints Prettier's formatted cell, which rewrites it to `_em_`.
+- **MDX structures.** A table inside an MDX comment and a fenced code block inside a JSX element go through Prettier's MDX printer there, with the damage described under [What is left untouched](#what-is-left-untouched). This plugin keeps them as written.
+
 ## Compatibility
 
 | Prettier | Status |
 | --- | --- |
-| 3.0 to 3.9 | Supported. The full test suite passes on 3.0.3, 3.1.1, 3.2.5, 3.3.3, 3.4.2, 3.5.3, 3.6.2, 3.7.4, 3.8.1, 3.8.5, 3.9.0 and 3.9.6 |
+| 3.0 to 3.10 | Supported. The full test suite passes on 3.0.3, 3.1.1, 3.2.5, 3.3.3, 3.4.2, 3.5.3, 3.6.2, 3.7.4, 3.8.1, 3.8.5, 3.9.0, 3.9.6, 3.10.0 and 3.10.2 |
 
 Prettier 3.9 changed `tableCell` positions to cover the surrounding pipes. The plugin accounts for that, and the test suite asserts the same output on every supported version.
 
